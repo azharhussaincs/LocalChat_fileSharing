@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LAN Chat & Share</title>
+    <script src="https://cdn.tailwindcss.com"></script> <!-- Note: In full offline, this would be local -->
+    <style>
+        .hidden { display: none; }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col">
+    <!-- Login Screen -->
+    <div id="login-screen" class="flex-grow flex items-center justify-center">
+        <div class="bg-white p-8 rounded shadow-md w-96">
+            <h2 class="text-2xl font-bold mb-6 text-center">LAN Login</h2>
+            <input type="text" id="username" placeholder="Username" class="w-full p-2 border rounded mb-4">
+            <input type="password" id="password" placeholder="Password" class="w-full p-2 border rounded mb-6">
+            <button onclick="login()" class="w-full bg-blue-600 text-white p-2 rounded hover:bg-blue-700">Login</button>
+        </div>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="main-dashboard" class="hidden flex-grow flex flex-col h-screen">
+        <header class="bg-blue-800 text-white p-4 flex justify-between items-center">
+            <h1 class="text-xl font-bold">LAN Enterprise Platform</h1>
+            <div>
+                <span id="user-display" class="mr-4"></span>
+                <button onclick="logout()" class="text-sm bg-red-500 px-3 py-1 rounded">Logout</button>
+            </div>
+        </header>
+
+        <div class="flex flex-grow overflow-hidden">
+            <!-- Sidebar -->
+            <aside class="w-64 bg-gray-800 text-white p-4 flex flex-col">
+                <nav class="flex-grow">
+                    <button onclick="showSection('chat')" class="block w-full text-left p-2 hover:bg-gray-700 rounded mb-2">Chat</button>
+                    <button id="admin-btn" onclick="showSection('admin')" class="hidden block w-full text-left p-2 hover:bg-gray-700 rounded mb-2">Admin Panel</button>
+                </nav>
+                <div class="mt-auto p-2 text-xs text-gray-400">
+                    Zero Trust Enabled
+                </div>
+            </aside>
+
+            <!-- Content Area -->
+            <main class="flex-grow flex flex-col overflow-hidden bg-white">
+                <!-- Chat Section -->
+                <div id="chat-section" class="flex-grow flex flex-col overflow-hidden">
+                    <div id="messages" class="flex-grow border-b p-4 overflow-y-auto bg-gray-50 flex flex-col gap-3">
+                        <!-- Message bubbles will appear here -->
+                    </div>
+                    
+                    <div class="p-4 bg-white border-t">
+                        <div id="file-preview" class="hidden mb-2 p-2 bg-blue-50 rounded flex items-center justify-between">
+                            <span id="file-name" class="text-sm font-medium"></span>
+                            <button onclick="clearFileSelection()" class="text-red-500 text-xs">Remove</button>
+                        </div>
+                        <div class="flex items-end gap-2">
+                            <label class="cursor-pointer bg-gray-200 p-2 rounded hover:bg-gray-300">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                                </svg>
+                                <input type="file" id="file-input" class="hidden" onchange="handleFileSelect()">
+                            </label>
+                            <textarea id="msg-input" rows="1" placeholder="Type a message or caption..." class="flex-grow p-2 border rounded resize-none" oninput="this.style.height = '';this.style.height = this.scrollHeight + 'px'"></textarea>
+                            <button id="send-btn" onclick="sendMessage()" class="bg-blue-600 text-white px-6 py-2 rounded h-10 flex items-center">
+                                Send
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Admin Section -->
+                <div id="admin-section" class="hidden">
+                    <h2 class="text-2xl font-bold mb-4">Admin Dashboard</h2>
+                    <div class="bg-gray-100 p-4 rounded mb-6">
+                        <h3 class="font-bold mb-2">Create User</h3>
+                        <input type="text" id="new-username" placeholder="Username" class="p-2 border rounded mr-2">
+                        <input type="password" id="new-password" placeholder="Password" class="p-2 border rounded mr-2">
+                        <select id="new-role" class="p-2 border rounded mr-2">
+                            <option value="team_member">Team Member</option>
+                            <option value="team_lead">Team Lead</option>
+                            <option value="super_user">Super User</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                        <button onclick="createUser()" class="bg-blue-600 text-white px-4 py-2 rounded">Create</button>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

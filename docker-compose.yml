@@ -1,0 +1,19 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/storage:/app/storage
+    environment:
+      - DATABASE_URL=sqlite:///./lan_system.db
+      - ALLOWED_NETWORKS=["127.0.0.1", "192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12"]
+    restart: always
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8001:80"
+    depends_on:
+      - backend
+    restart: always

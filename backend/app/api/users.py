@@ -1,29 +1,40 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from pydantic import BaseModel
+import logging
 from ..db.session import get_db
 from ..db.models import User, UserRole, Team
 from ..core.security import get_current_user, check_role, get_password_hash
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 class UserCreate(BaseModel):
     username: str
     password: str
     role: UserRole
-    team_id: str = None
+    team_id: Optional[str] = None
 
 class UserOut(BaseModel):
     id: str
     username: str
     role: UserRole
-    team_id: str = None
+    team_id: Optional[str] = None
     class Config:
         from_attributes = True
 
 @router.post("/", response_model=UserOut)
 async def create_user(user_in: UserCreate, db: Session = Depends(get_db), current_user: User = Depends(check_role([UserRole.ADMIN, UserRole.TEAM_LEAD]))):
+    logger.warning(
+        "Create user request received: username=%s role=%s team_id=%r requested_by=%s(%s)",
+        user_in.username,
+        user_in.role,
+        user_in.team_id,
+        current_user.username,
+        current_user.role,
+    )
+
     existing_user = db.query(User).filter(User.username == user_in.username).first()
     if existing_user:
         raise HTTPException(status_code=400, detail="Username already registered")
@@ -58,8 +69,12 @@ async def get_me(current_user: User = Depends(get_current_user)):
     }
 
 @router.get("/", response_model=List[UserOut])
-async def list_users(db: Session = Depends(get_db), current_user: User = Depends(check_role([UserRole.ADMIN, UserRole.SUPER_USER]))):
-    return db.query(User).all()
+async def list_users(db: Session = Depends(get_db), current_user: User = Depends(check_role([UserRole.ADMIN, UserRole.SUPER_USER, UserRole.TEAM_LEAD]))):
+    if current_user.role == UserRole.ADMIN or current_user.role == UserRole.SUPER_USER:
+        return db.query(User).all()
+    
+    # Team Lead can only see their team members
+    return db.query(User).filter(User.team_id == current_user.team_id).all()
 
 @router.delete("/{user_id}")
 async def delete_user(user_id: str, db: Session = Depends(get_db), current_user: User = Depends(check_role([UserRole.ADMIN]))):

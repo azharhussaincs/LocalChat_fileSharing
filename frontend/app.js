@@ -100,6 +100,10 @@ function showSection(sectionId) {
     document.getElementById('chat-section').classList.add('hidden');
     document.getElementById('admin-section').classList.add('hidden');
     document.getElementById(`${sectionId}-section`).classList.remove('hidden');
+    
+    if (sectionId === 'admin') {
+        loadUsers();
+    }
 }
 
 async function login() {
@@ -123,7 +127,16 @@ async function login() {
             localStorage.setItem('username', username);
             initDashboard();
         } else {
-            alert('Login failed');
+            console.error("Login failed:", response.status, response.statusText);
+            let errorMessage = 'Login failed';
+            try {
+                const err = await response.json();
+                errorMessage = err.detail || err.message || errorMessage;
+                if (typeof errorMessage === 'object') errorMessage = JSON.stringify(errorMessage);
+            } catch (e) {
+                errorMessage = `${response.status} ${response.statusText}`;
+            }
+            alert('Error: ' + errorMessage);
         }
     } catch (e) {
         alert('Error connecting to server');
@@ -168,7 +181,11 @@ function connectWebSocket() {
     socket.onmessage = async function(event) {
         const data = JSON.parse(event.data);
         if (data.error) {
-            alert(data.error);
+            let errorMsg = data.error;
+            if (typeof data.error === 'object') {
+                errorMsg = data.error.message || JSON.stringify(data.error);
+            }
+            alert(errorMsg);
             return;
         }
         await appendMessage(data);
@@ -370,24 +387,143 @@ async function downloadAndDecrypt(fileId, iv, filename) {
 }
 
 async function createUser() {
-    const username = document.getElementById('new-username').value;
-    const password = document.getElementById('new-password').value;
-    const role = document.getElementById('new-role').value;
+    const usernameInput = document.getElementById('new-username');
+    const passwordInput = document.getElementById('new-password');
+    const roleInput = document.getElementById('new-role');
+    const teamIdInput = document.getElementById('new-team-id');
 
-    const res = await fetch(`${API_URL}/users/`, {
-        method: 'POST',
-        headers: { 
-            'Authorization': `Bearer ${localStorage.getItem('token')}`,
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ username, password, role })
-    });
-    
-    if (res.ok) {
-        alert('User created');
-    } else {
-        const err = await res.json();
-        alert('Error: ' + (err.detail || 'Unknown error'));
+    const username = usernameInput.value;
+    const password = passwordInput.value;
+    const role = roleInput.selectedOptions?.[0]?.value ?? roleInput.value;
+    const team_id = teamIdInput.value && teamIdInput.value.trim() !== '' ? teamIdInput.value.trim() : null;
+
+    const payload = { username, password, role, team_id };
+
+    if (!username || !password) {
+        alert('Please fill in username and password');
+        return;
+    }
+
+    try {
+        console.log('Create User Payload:', payload);
+        const res = await fetch(`${API_URL}/users/`, {
+            method: 'POST',
+            headers: { 
+                'Authorization': `Bearer ${localStorage.getItem('token')}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+        });
+        
+        if (res.ok) {
+            alert('User created successfully');
+            usernameInput.value = '';
+            passwordInput.value = '';
+            teamIdInput.value = '';
+            await loadUsers(); // Refresh the list immediately
+        } else {
+            console.error("User creation failed:", res.status, res.statusText);
+            let err;
+            try {
+                err = await res.json();
+            } catch (e) {
+                alert(`Error: ${res.status} ${res.statusText}`);
+                return;
+            }
+            
+            let errorMessage = 'Unknown error';
+            if (err.detail) {
+                if (typeof err.detail === 'string') {
+                    errorMessage = err.detail;
+                } else if (Array.isArray(err.detail)) {
+                    errorMessage = err.detail.map(e => e.msg || JSON.stringify(e)).join(', ');
+                } else if (typeof err.detail === 'object') {
+                    errorMessage = err.detail.message || JSON.stringify(err.detail);
+                }
+            } else if (err.message) {
+                errorMessage = err.message;
+            }
+            alert('Error: ' + errorMessage);
+        }
+    } catch (e) {
+        alert('Connection error');
+    }
+}
+
+async function loadUsers() {
+    const role = localStorage.getItem('role');
+    if (role !== 'admin' && role !== 'super_user' && role !== 'team_lead') return;
+
+    try {
+        const res = await fetch(`${API_URL}/users/`, {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+        
+        if (res.ok) {
+            const users = await res.json();
+            const tbody = document.getElementById('user-list-body');
+            tbody.innerHTML = '';
+            
+            users.forEach(user => {
+                const tr = document.createElement('tr');
+                const isAdmin = role === 'admin';
+                const isSelf = user.username === localStorage.getItem('username');
+
+                tr.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${user.username}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${user.role}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${user.team_id || 'N/A'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        ${isAdmin && !isSelf ? `
+                            <button onclick="deleteUser('${user.id}')" class="text-red-600 hover:text-red-900 bg-red-50 px-2 py-1 rounded">Delete</button>
+                        ` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+    } catch (e) {
+        console.error("Error loading users", e);
+    }
+}
+
+async function deleteUser(userId) {
+    if (!confirm('Are you sure you want to delete this user?')) return;
+
+    try {
+        const res = await fetch(`${API_URL}/users/${userId}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+        
+        if (res.ok) {
+            alert('User deleted successfully');
+            loadUsers();
+        } else {
+            console.error("User deletion failed:", res.status, res.statusText);
+            let err;
+            try {
+                err = await res.json();
+            } catch (e) {
+                alert(`Error: ${res.status} ${res.statusText}`);
+                return;
+            }
+            let errorMessage = 'Failed to delete user';
+            if (err.detail) {
+                if (typeof err.detail === 'string') {
+                    errorMessage = err.detail;
+                } else if (Array.isArray(err.detail)) {
+                    errorMessage = err.detail.map(e => e.msg || JSON.stringify(e)).join(', ');
+                } else if (typeof err.detail === 'object') {
+                    errorMessage = err.detail.message || JSON.stringify(err.detail);
+                }
+            } else if (err.message) {
+                errorMessage = err.message;
+            }
+            alert('Error: ' + errorMessage);
+        }
+    } catch (e) {
+        alert('Connection error');
     }
 }
 
